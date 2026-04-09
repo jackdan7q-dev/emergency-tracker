@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Emergency Tracker</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <style>
+        body { font-family: Arial; padding: 20px; background: #f0f0f0; }
+        .container { max-width: 800px; margin: 0 auto; background: white; padding: 20px; border-radius: 10px; }
+        button { background: #ff4444; color: white; padding: 15px 30px; border: none; border-radius: 5px; cursor: pointer; font-size: 16px; }
+        .link-box { background: #f0f0f0; padding: 10px; margin: 10px 0; word-break: break-all; }
+        .location { background: #e0f7fa; padding: 15px; margin: 10px 0; border-radius: 5px; }
+        .copy-btn { background: #4CAF50; padding: 5px 10px; margin-left: 10px; }
+        input { width: 100%; padding: 10px; margin: 10px 0; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🆘 Emergency Location Tracker</h1>
+        <button onclick="generateLink()">🔗 Generate New Link</button>
+        
+        <div id="links" style="margin-top: 20px;"></div>
+        <div id="locations" style="margin-top: 20px;"></div>
+    </div>
+
+    <script>
+        // Your unique ID for this session
+        const userId = localStorage.getItem('userId') || Math.random().toString(36).substring(7);
+        localStorage.setItem('userId', userId);
+        
+        // Firebase config (using free public database)
+        const dbUrl = 'https://emergency-tracker-4f3a2-default-rtdb.firebaseio.com/';
+        
+        async function generateLink() {
+            const linkId = Math.random().toString(36).substring(2, 10);
+            const link = `https://htmlpreview.github.io/?https://raw.githubusercontent.com/YOUR_USERNAME/emergency-tracker/main/share.html?id=${linkId}&user=${userId}`;
+            
+            // Save link to database
+            await fetch(`${dbUrl}links/${userId}/${linkId}.json`, {
+                method: 'PUT',
+                body: JSON.stringify({ created: Date.now(), active: true })
+            });
+            
+            displayLink(link, linkId);
+        }
+        
+        function displayLink(link, linkId) {
+            const linksDiv = document.getElementById('links');
+            const linkHtml = `
+                <div class="link-box">
+                    <strong>Send this link to your friend:</strong><br>
+                    <input type="text" value="${link}" readonly id="link${linkId}">
+                    <button onclick="copyLink('link${linkId}')" class="copy-btn">Copy</button>
+                    <button onclick="sendWhatsApp('${link}')" class="copy-btn" style="background:#25D366">WhatsApp</button>
+                </div>
+            `;
+            linksDiv.innerHTML = linkHtml + linksDiv.innerHTML;
+            
+            // Start checking for location
+            checkLocation(linkId);
+        }
+        
+        async function checkLocation(linkId) {
+            setInterval(async () => {
+                const response = await fetch(`${dbUrl}locations/${userId}/${linkId}.json`);
+                const data = await response.json();
+                if (data && data.lat) {
+                    displayLocation(data, linkId);
+                }
+            }, 3000);
+        }
+        
+        function displayLocation(loc, linkId) {
+            const locationsDiv = document.getElementById('locations');
+            const mapUrl = `https://www.google.com/maps?q=${loc.lat},${loc.lng}`;
+            locationsDiv.innerHTML = `
+                <div class="location">
+                    <strong>📍 Friend's Location Received!</strong><br>
+                    Lat: ${loc.lat}<br>
+                    Lng: ${loc.lng}<br>
+                    <a href="${mapUrl}" target="_blank">Open in Google Maps</a><br>
+                    <small>Time: ${new Date(loc.time).toLocaleString()}</small>
+                </div>
+            ` + locationsDiv.innerHTML;
+        }
+        
+        function copyLink(id) {
+            const input = document.getElementById(id);
+            input.select();
+            document.execCommand('copy');
+            alert('Link copied!');
+        }
+        
+        function sendWhatsApp(link) {
+            window.open(`https://wa.me/?text=Emergency%20-%20Please%20share%20your%20location:%20${encodeURIComponent(link)}`);
+        }
+        
+        // Load existing links
+        async function loadLinks() {
+            const response = await fetch(`${dbUrl}links/${userId}.json`);
+            const links = await response.json();
+            if (links) {
+                Object.keys(links).forEach(linkId => {
+                    const link = `https://htmlpreview.github.io/?https://raw.githubusercontent.com/YOUR_USERNAME/emergency-tracker/main/share.html?id=${linkId}&user=${userId}`;
+                    displayLink(link, linkId);
+                });
+            }
+        }
+        
+        loadLinks();
+    </script>
+</body>
+</html>
